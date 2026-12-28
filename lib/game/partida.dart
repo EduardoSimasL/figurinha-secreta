@@ -184,6 +184,20 @@ class Estado {
   }
 
   bool escondido(Jogador j) => j.ativo && !descobertos.containsKey(j.id);
+
+  /// Para quem vai a próxima pergunta de [id]: o seguinte na fila depois do
+  /// último a quem ele perguntou. Assim o alvo muda a cada vez.
+  Jogador? alvoDe(String id) {
+    final ultimo = lances.where((l) => l.tipo == Tipo.pergunta && l.de == id).lastOrNull?.alvos.lastOrNull ?? id;
+    final n = jogadores.length, aqui = jogadores.indexWhere((j) => j.id == ultimo);
+    final fila = [
+      for (var i = 1; i <= n; i++)
+        if (jogadores[(aqui + i) % n] case final j when j.id != id && !j.saiu && !descobertos.containsKey(j.id)) j
+    ];
+    // Quem está fora da tela só é perguntado se não houver outro.
+    return fila.where(escondido).firstOrNull ?? fila.firstOrNull;
+  }
+
   int? bonecoDe(String id) => descobertos[id] ?? revelados[id];
 
   bool maisNovoQue(Estado o) {

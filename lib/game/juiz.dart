@@ -196,19 +196,16 @@ class Juiz {
   }
 
   bool _aceitar(Estado e, Jogador eu, Acao acao) {
-    // Quem está ausente também é perguntado: o celular dele responde ao voltar.
-    final outros = [
-      for (final j in e.jogadores)
-        if (j.id != eu.id && !j.saiu && !e.descobertos.containsKey(j.id)) j.id
-    ];
+    // O alvo da ação pode ter saído da tela ou sido descoberto no caminho.
+    final pedido = e.jogador(acao.alvo ?? '');
+    final vale = pedido != null && pedido.id != eu.id && e.escondido(pedido);
     final Lance lance;
     if (acao.tipo == Tipo.pergunta && (acao.perguntaId != null || (acao.texto ?? '').isNotEmpty)) {
-      lance = Lance(Tipo.pergunta, eu.id, perguntaId: acao.perguntaId, texto: acao.texto, alvos: outros);
-    } else if (acao.tipo == Tipo.chute &&
-        outros.contains(acao.alvo) &&
-        (e.duelo || e.ativo(acao.alvo!)) &&
-        e.tabuleiro.contains(acao.personagem)) {
-      lance = Lance(Tipo.chute, eu.id, alvos: [acao.alvo!], personagem: acao.personagem);
+      final alvo = vale ? pedido : e.alvoDe(eu.id);
+      if (alvo == null) return false;
+      lance = Lance(Tipo.pergunta, eu.id, perguntaId: acao.perguntaId, texto: acao.texto, alvos: [alvo.id]);
+    } else if (acao.tipo == Tipo.chute && vale && e.tabuleiro.contains(acao.personagem)) {
+      lance = Lance(Tipo.chute, eu.id, alvos: [pedido.id], personagem: acao.personagem);
     } else {
       return false;
     }

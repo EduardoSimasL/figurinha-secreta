@@ -23,15 +23,34 @@ void main() {
     await perguntaCompleta(resto, 'mulher');
     expect(novoDono.estado!.lances, isNotEmpty);
     final l = novoDono.estado!.lances.first;
-    expect(l.alvos, contains(ana.eu!.id));
+    expect(l.alvos.single, isNot(ana.eu!.id), reason: 'a fila pula quem está fora da tela');
 
     canalAna.reconectar();
     await espera(250);
     expect(ana.souDono, isFalse);
     expect(ana.tela, Tela.mesa);
     expect(novoDono.estado!.jogador(ana.eu!.id)!.fora, isFalse);
-    expect(novoDono.estado!.lances.first.respostas[ana.eu!.id], personagens[ana.secreto!].mulher,
-        reason: 'responde o que perdeu');
+    iguais(js);
+  });
+
+  test('quem sai da tela antes de responder responde ao voltar', () async {
+    final js = await mesaSimples(n: 4);
+    // Passa a vez até o alvo não ser quem organiza.
+    while (dono(js, daVez(js).alvoDaPergunta!.id).souDono) {
+      await perguntaCompleta(js, 'oculos');
+    }
+    final a = daVez(js), alvo = dono(js, a.alvoDaPergunta!.id), id = alvo.eu!.id;
+    final canal = rede.canais[js.indexOf(alvo)];
+    canal.ligado.value = false;
+    a.perguntar(id: 'mulher');
+    await espera(500);
+    final n = a.estado!.lances.indexWhere((l) => l.perguntaId == 'mulher');
+    expect(a.estado!.lances[n].alvos, [id]);
+    expect(a.estado!.lances[n].respostas, isEmpty);
+    expect(a.minhaVez, isFalse, reason: 'a partida não fica presa');
+    canal.reconectar();
+    await espera(250);
+    expect(a.estado!.lances[n].respostas[id], personagens[alvo.secreto!].mulher);
     iguais(js);
   });
 
@@ -79,9 +98,8 @@ void main() {
     final a = daVez(js);
     a.perguntar(id: 'mulher');
     await espera(220);
-    for (final o in a.outros) {
-      expect(a.estado!.lances.first.respostas[o.id], personagens[dono(js, o.id).secreto!].mulher);
-    }
+    final alvo = a.estado!.lances.first.alvos.single;
+    expect(a.estado!.lances.first.respostas, {alvo: personagens[dono(js, alvo).secreto!].mulher});
     final b = daVez(js);
     expect(b, isNot(a));
     b.perguntar(texto: 'É simpático?');

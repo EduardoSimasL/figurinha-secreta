@@ -514,9 +514,12 @@ class Jogo extends ChangeNotifier {
 
   int sorteio() => opcoes[_rnd.nextInt(opcoes.length)];
 
-  void perguntar({String? id, String? texto}) {
+  /// Para quem vai a minha próxima pergunta.
+  Jogador? get alvoDaPergunta => estado!.alvoDe(eu!.id);
+
+  void perguntar({String? id, String? texto, String? alvo}) {
     if (!possoJogar) return;
-    eu!.acao = Acao(estado!.turno, Tipo.pergunta, perguntaId: id, texto: texto);
+    eu!.acao = Acao(estado!.turno, Tipo.pergunta, perguntaId: id, texto: texto, alvo: alvo ?? alvoDaPergunta?.id);
     _mudou(meu: true);
   }
 

@@ -9,7 +9,8 @@ Jogo de adivinhar o boneco dos outros, de 2 a 5 celulares. Roda no navegador e t
 **Com 3 a 5 jogadores:**
 
 - Cada um escolhe 1 entre 3 bonecos, e ninguém repete.
-- Na sua vez, pergunte para a mesa toda ou chute o boneco de alguém. Nas perguntas prontas o app abaixa as figurinhas sozinho.
+- Na sua vez, faça uma pergunta ou chute o boneco de quem quiser. Nas perguntas prontas o app abaixa as figurinhas sozinho.
+- A pergunta vai para uma pessoa só, e todos veem a resposta. Na sua primeira vez é quem vem depois de você na fila; nas seguintes, a próxima pessoa, pulando quem já foi descoberto ou está fora da tela.
 - Acertar o chute vale 1 ponto. Errar faz perder a próxima vez.
 - Quem foi descoberto continua jogando. O último boneco escondido ganha 2 pontos.
 - Vence quem tiver mais pontos; no empate, quem ficou escondido por mais tempo.

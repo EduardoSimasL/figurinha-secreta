@@ -31,11 +31,13 @@ void _agir(Jogo j, Random rnd) {
   if (!j.possoJogar) return;
   final alvo =
       j.outros.where((o) => j.duelo || e.escondido(o)).reduce((a, b) => j.restamDe(a.id) <= j.restamDe(b.id) ? a : b);
-  final cand = [
-    for (final p in j.tabuleiro)
-      if (!j.abaixadasDe(alvo.id).contains(p)) p
-  ];
-  if (cand.length <= 2) return j.chutar(alvo.id, cand[rnd.nextInt(cand.length)]);
+  List<int> restam(String id) => [
+        for (final p in j.tabuleiro)
+          if (!j.abaixadasDe(id).contains(p)) p
+      ];
+  final facil = restam(alvo.id);
+  if (facil.length <= 2) return j.chutar(alvo.id, facil[rnd.nextInt(facil.length)]);
+  final cand = restam(j.alvoDaPergunta!.id);
   final q = ([...perguntas]..shuffle(rnd)).firstWhere((q) {
     final k = cand.where((p) => q.teste(personagens[p])).length;
     return k > 0 && k < cand.length;

@@ -87,6 +87,34 @@ void main() {
     expect(find.textContaining('perdeu a vez'), findsOneWidget);
   });
 
+  testWidgets('a tela diz para quem vai a pergunta, em cada celular', (t) async {
+    final js = (await t.runAsync(() => mesaSimples(n: 4)))!;
+    final a = daVez(js), alvo = dono(js, a.alvoDaPergunta!.id);
+    final outro = js.firstWhere((j) => j != a && j != alvo);
+    await mostrar(t, a);
+    expect(find.text('Sua pergunta vai para ${alvo.eu!.nome}.'), findsOneWidget);
+    await t.tap(find.text('Perguntar'));
+    await t.pumpAndSettle();
+    expect(find.text('Pergunta para ${alvo.eu!.nome}'), findsOneWidget);
+    await t.tap(find.text(perguntaPorId['mulher']!.texto));
+    await t.pumpAndSettle();
+    await t.runAsync(espera);
+    await t.pump();
+    expect(find.text('Esperando ${alvo.eu!.nome} responder…'), findsOneWidget);
+
+    await mostrar(t, outro);
+    expect(find.text('${a.eu!.nome} perguntou para ${alvo.eu!.nome}'), findsOneWidget);
+    await mostrar(t, alvo);
+    expect(find.text('${a.eu!.nome} perguntou sobre o seu boneco'), findsOneWidget);
+    await t.runAsync(() async {
+      alvo.responder(alvo.respostaCerta!);
+      await espera();
+    });
+    await mostrar(t, outro);
+    expect(find.textContaining('${a.eu!.nome} para ${alvo.eu!.nome}: ', findRichText: true), findsOneWidget);
+    semErro(t, 'depois da resposta');
+  });
+
   for (final n in [2, 3, 4, 5]) {
     testWidgets('partidas inteiras de $n desenham todas as telas sem erro', (t) async {
       final rnd = Random(n);

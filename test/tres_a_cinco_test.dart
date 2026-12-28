@@ -23,24 +23,15 @@ void main() {
     expect(js[1].secreto, isNull, reason: 'só vale uma das suas opções');
   });
 
-  test('pergunta vai para a mesa e abaixa as figurinhas certas', () async {
-    final js = await sala(5);
-    for (final j in js) {
-      j.escolherSecreto(j.opcoes.first);
-    }
-    await espera();
+  test('só uma pessoa responde, e a resposta abaixa as figurinhas de todos', () async {
+    final js = await mesaSimples();
     final quem = daVez(js);
+    final alvo = dono(js, quem.alvoDaPergunta!.id);
     quem.perguntar(id: 'mulher');
     await espera();
-    final respondem = js.where((j) => j.paraResponder != null).toList();
-    expect(respondem, hasLength(4));
-    expect(quem.paraResponder, isNull);
-    for (final j in respondem.take(3)) {
-      j.responder(j.respostaCerta!);
-    }
-    await espera();
-    expect(js.where((j) => j.eu != null && j.possoJogar), isEmpty, reason: 'ainda falta um');
-    respondem.last.responder(respondem.last.respostaCerta!);
+    expect(js.where((j) => j.paraResponder != null), [alvo]);
+    expect(js.where((j) => j.possoJogar), isEmpty, reason: 'ainda falta responder');
+    alvo.responder(alvo.respostaCerta!);
     await espera();
     expect(daVez(js), isNot(quem));
     iguais(js);
@@ -50,15 +41,44 @@ void main() {
       for (final o in js) {
         if (o == j) continue;
         final baixas = j.abaixadasDe(o.eu!.id);
+        if (o != alvo) {
+          expect(baixas, {j.secreto}, reason: 'só o meu, que não pode ser de outro');
+          continue;
+        }
         expect(baixas, isNot(contains(o.secreto)), reason: 'nunca abaixa o boneco certo');
-        expect(baixas, contains(j.secreto), reason: 'o meu não pode ser de outro');
-        if (o != quem) {
-          for (final id in j.tabuleiro) {
-            if (q.teste(personagens[id]) != q.teste(personagens[o.secreto!])) expect(baixas, contains(id));
-          }
+        for (final id in j.tabuleiro) {
+          if (q.teste(personagens[id]) != q.teste(personagens[o.secreto!])) expect(baixas, contains(id));
         }
       }
-      if (j != quem) expect(j.abaixadasDe(quem.eu!.id), {j.secreto}, reason: 'quem pergunta não responde');
+    }
+  });
+
+  test('a fila anda: cada volta muda o alvo, e todos respondem uma vez por volta', () async {
+    for (final n in [3, 4, 5]) {
+      final js = await mesaSimples(n: n);
+      const ids = ['mulher', 'oculos', 'chapeu', 'brinco'];
+      for (var volta = 1; volta < n; volta++) {
+        final responderam = <String>[];
+        for (var i = 0; i < n; i++) {
+          final quem = daVez(js);
+          final e = quem.estado!;
+          final lugar = e.jogadores.indexWhere((j) => j.id == quem.eu!.id);
+          final previsto = quem.alvoDaPergunta!.id;
+          expect(previsto, e.jogadores[(lugar + volta) % n].id, reason: '$n jogadores, volta $volta');
+          await perguntaCompleta(js, ids[volta - 1]);
+          expect(quem.estado!.lances.last.alvos, [previsto]);
+          responderam.add(previsto);
+        }
+        expect(responderam.toSet(), hasLength(n));
+      }
+      // Depois de passar por todos, recomeça.
+      final quem = daVez(js), lugar = quem.estado!.jogadores.indexWhere((j) => j.id == quem.eu!.id);
+      expect(quem.alvoDaPergunta!.id, quem.estado!.jogadores[(lugar + 1) % n].id);
+      iguais(js);
+      for (final j in js) {
+        j.dispose();
+        abertos.remove(j);
+      }
     }
   });
 
@@ -79,7 +99,12 @@ void main() {
     expect(daVez(js), alvo, reason: 'descoberto continua jogando');
     alvo.perguntar(id: 'oculos');
     await espera();
-    expect(js.where((j) => j.paraResponder != null), hasLength(js.length - 1));
+    expect(js.where((j) => j.paraResponder != null), hasLength(1));
+
+    // Nenhuma fila passa mais por quem já foi descoberto.
+    for (final j in js) {
+      expect(j.alvoDaPergunta!.id, isNot(alvo.eu!.id));
+    }
   });
 
   test('erro perde a próxima vez, e só ela', () async {
@@ -174,17 +199,18 @@ void main() {
         for (final j in js) {
           if (j.paraResponder != null) j.responder(j.respostaCerta!);
           if (!j.possoJogar) continue;
-          final alvo = j.outros
+          List<int> restam(String id) => [
+                for (final p in j.tabuleiro)
+                  if (!j.abaixadasDe(id).contains(p)) p
+              ];
+          final facil = j.outros
               .where((o) => j.estado!.escondido(o))
               .reduce((a, b) => j.restamDe(a.id) <= j.restamDe(b.id) ? a : b);
-          final cand = [
-            for (final p in j.tabuleiro)
-              if (!j.abaixadasDe(alvo.id).contains(p)) p
-          ];
-          expect(cand, contains(dono(js, alvo.id).secreto));
-          if (cand.length <= 2) {
-            j.chutar(alvo.id, cand[rnd.nextInt(cand.length)]);
+          expect(restam(facil.id), contains(dono(js, facil.id).secreto));
+          if (restam(facil.id).length <= 2) {
+            j.chutar(facil.id, restam(facil.id)[rnd.nextInt(restam(facil.id).length)]);
           } else {
+            final cand = restam(j.alvoDaPergunta!.id);
             final q = ([...perguntas]..shuffle(rnd)).firstWhere((q) {
               final k = cand.where((p) => q.teste(personagens[p])).length;
               return k > 0 && k < cand.length;

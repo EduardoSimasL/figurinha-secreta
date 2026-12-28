@@ -20,6 +20,13 @@ List<InlineSpan> contarLance(Jogo jogo, Lance l) {
   final quem = jogo.nomeDe(l.de);
   switch (l.tipo) {
     case Tipo.pergunta:
+      if (!jogo.duelo && l.alvos.length == 1) {
+        final a = l.alvos.first;
+        return [
+          TextSpan(text: '$quem para ${a == jogo.eu!.id ? 'você' : jogo.nomeDe(a)}: ${textoDa(l)} '),
+          l.respostas[a] == null ? const TextSpan(text: 'Sem resposta') : _resposta(l.respostas[a]!),
+        ];
+      }
       return [
         TextSpan(text: '$quem: ${textoDa(l)}'),
         for (final a in l.alvos) ...[
@@ -134,6 +141,10 @@ class _TelaMesaState extends State<TelaMesa> {
   }
 
   Future<void> _perguntar() async {
+    final alvo = jogo.alvoDaPergunta;
+    if (alvo == null) return;
+    // Mostra o tabuleiro de quem vai responder.
+    setState(() => _aberto = alvo.id);
     final r = await showModalBottomSheet<(String?, String?)>(
       context: context,
       isScrollControlled: true,
@@ -143,10 +154,10 @@ class _TelaMesaState extends State<TelaMesa> {
         // Deixa parte do tabuleiro à vista na hora de escolher a pergunta.
         constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.6 + MediaQuery.viewInsetsOf(context).bottom),
-        child: _FolhaPerguntas(jogo),
+        child: _FolhaPerguntas(jogo, alvo),
       ),
     );
-    if (r != null) jogo.perguntar(id: r.$1, texto: r.$2);
+    if (r != null) jogo.perguntar(id: r.$1, texto: r.$2, alvo: alvo.id);
   }
 
   Future<void> _sair() async {
@@ -447,9 +458,7 @@ class _Painel extends StatelessWidget {
       titulo = textoDa(responder);
       detalhe = corrigir
           ? 'Olhe de novo: para ${personagens[jogo.secreto!].nome}, a resposta é ${_simNao(jogo.respostaCerta!).toLowerCase()}.'
-          : jogo.duelo
-              ? '${jogo.nomeDe(responder.de)} perguntou sobre o seu boneco'
-              : '${jogo.nomeDe(responder.de)} perguntou para a mesa';
+          : '${jogo.nomeDe(responder.de)} perguntou sobre o seu boneco';
       botoes = [
         Expanded(
             child: FilledButton(
@@ -475,8 +484,11 @@ class _Painel extends StatelessWidget {
               : 'Toque na figurinha, ou troque de pessoa nas abas.';
       botoes = [Expanded(child: OutlinedButton(onPressed: aoDesistir, child: const Text('Voltar')))];
     } else if (jogo.possoJogar) {
+      final para = jogo.alvoDaPergunta;
       titulo = 'Sua vez';
-      detalhe = descoberto ? 'Já descobriram você, mas ainda dá para pontuar.' : null;
+      detalhe = jogo.duelo || para == null
+          ? null
+          : 'Sua pergunta vai para ${para.nome}${para.fora ? ', que responde quando voltar' : ''}.';
       botoes = [
         Expanded(flex: 3, child: FilledButton(onPressed: aoPerguntar, child: const Text('Perguntar'))),
         const SizedBox(width: 8),
@@ -488,7 +500,11 @@ class _Painel extends StatelessWidget {
           if (!pendente.respostas.containsKey(a) && (jogo.duelo || e.ativo(a)) && a != jogo.eu!.id) jogo.nomeDe(a)
       ];
       titulo = pendente.tipo == Tipo.chute ? 'Conferindo o chute…' : textoDa(pendente);
-      detalhe = pendente.tipo == Tipo.chute || faltam.isEmpty ? null : 'Esperando ${faltam.join(', ')} responder…';
+      detalhe = pendente.tipo == Tipo.chute || faltam.isEmpty
+          ? null
+          : pendente.de == jogo.eu!.id
+              ? 'Esperando ${faltam.join(', ')} responder…'
+              : '${jogo.nomeDe(pendente.de)} perguntou para ${faltam.join(', ')}';
     } else if (jogo.minhaVez) {
       titulo = 'Enviando…';
     } else {
@@ -640,8 +656,11 @@ class _FolhaHistorico extends StatelessWidget {
 }
 
 class _FolhaPerguntas extends StatefulWidget {
-  const _FolhaPerguntas(this.jogo);
+  const _FolhaPerguntas(this.jogo, this.alvo);
   final Jogo jogo;
+
+  /// Quem vai responder.
+  final Jogador alvo;
 
   @override
   State<_FolhaPerguntas> createState() => _FolhaPerguntasState();
@@ -663,26 +682,20 @@ class _FolhaPerguntasState extends State<_FolhaPerguntas> {
     Navigator.pop(context, (null, texto));
   }
 
-  /// Respostas que já tenho para cada pergunta pronta, por adversário.
-  Map<String, Map<String, bool>> get _sabidas {
-    final m = <String, Map<String, bool>>{};
-    for (final l in widget.jogo.estado?.lances ?? const <Lance>[]) {
-      if (l.tipo == Tipo.pergunta && l.perguntaId != null) (m[l.perguntaId!] ??= {}).addAll(l.respostas);
-    }
-    return m;
-  }
+  /// O que quem vai responder já respondeu, a mim ou a outros, por pergunta pronta.
+  Map<String, bool> get _sabidas => {
+        for (final l in widget.jogo.estado?.lances ?? const <Lance>[])
+          if (l.tipo == Tipo.pergunta && l.perguntaId != null && l.respostas[widget.alvo.id] != null)
+            l.perguntaId!: l.respostas[widget.alvo.id]!
+      };
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final jogo = widget.jogo;
     final sabidas = _sabidas;
-    final alvos = [
-      for (final j in jogo.outros)
-        if (jogo.duelo || jogo.estado!.escondido(j)) j.id
-    ];
     final naMesa = [for (final id in jogo.tabuleiro) personagens[id]];
-    // Pergunta que vale para todos ou para ninguém não ajuda.
+    // Pergunta que vale para todos os bonecos ou para nenhum não ajuda.
     final uteis = [
       for (final q in perguntas)
         if (naMesa.any(q.teste) && !naMesa.every(q.teste)) q
@@ -690,8 +703,8 @@ class _FolhaPerguntasState extends State<_FolhaPerguntas> {
     final grupos = {for (final q in uteis) q.grupo};
 
     Widget botao(Pergunta q) {
-      // Só bloqueia quando a resposta já é conhecida para todos os que faltam.
-      final feita = alvos.every((a) => sabidas[q.id]?.containsKey(a) ?? false);
+      final resposta = sabidas[q.id];
+      final feita = resposta != null;
       return OutlinedButton(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 44),
@@ -700,7 +713,7 @@ class _FolhaPerguntasState extends State<_FolhaPerguntas> {
           textStyle: t.bodyMedium?.copyWith(fontFamily: 'Condensada'),
         ),
         onPressed: feita ? null : () => Navigator.pop(context, (q.id, null)),
-        child: Text(feita && jogo.duelo ? '${q.texto} ${_simNao(sabidas[q.id]![alvos.first]!)}' : q.texto),
+        child: Text(feita ? '${q.texto} ${_simNao(resposta)}' : q.texto),
       );
     }
 
@@ -709,6 +722,10 @@ class _FolhaPerguntasState extends State<_FolhaPerguntas> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (!jogo.duelo) ...[
+            Text('Pergunta para ${widget.alvo.nome}', style: t.titleLarge),
+            const SizedBox(height: 12),
+          ],
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: TextField(

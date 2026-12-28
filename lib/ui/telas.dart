@@ -208,7 +208,8 @@ void mostrarRegras(BuildContext context) {
           'Quando souber quem é, chute. Se acertar, você vence. Se errar, o outro vence.',
         ]),
         parte('Com 3 a 5 jogadores', [
-          'Na sua vez, pergunte para a mesa toda ou chute o boneco de alguém. As respostas aparecem para todos.',
+          'Na sua vez, faça uma pergunta ou chute o boneco de quem quiser.',
+          'A pergunta vai para uma pessoa só, e a cada vez sua muda para a próxima da fila. Todos veem a resposta.',
           'Acertar um chute vale 1 ponto. Errar faz você perder a próxima vez.',
           'Quem foi descoberto continua jogando. O último boneco escondido ganha 2 pontos.',
           'Vence quem tiver mais pontos. No empate, quem ficou escondido por mais tempo.',

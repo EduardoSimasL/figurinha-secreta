@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:figurinha_secreta/game/jogo.dart';
 import 'package:figurinha_secreta/game/juiz.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,6 +31,16 @@ void preparar() {
     abertos.clear();
   });
 }
+
+/// A fonte padrão dos testes é larga demais e acusaria textos que cabem.
+void fonteDeVerdade() => setUpAll(() async {
+      final fonte = FontLoader('Condensada');
+      for (final peso in ['Regular', 'Bold']) {
+        fonte
+            .addFont(File('assets/fonts/RobotoCondensed-$peso.ttf').readAsBytes().then((b) => ByteData.sublistView(b)));
+      }
+      await fonte.load();
+    });
 
 Jogo novo(int semente, {Juiz Function(Random)? juiz, Duration? resposta, Duration? escolha, Duration? festa}) {
   final rnd = Random(semente);

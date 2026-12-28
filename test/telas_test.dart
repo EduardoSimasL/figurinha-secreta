@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -8,7 +7,6 @@ import 'package:figurinha_secreta/game/partida.dart';
 import 'package:figurinha_secreta/game/perguntas.dart';
 import 'package:figurinha_secreta/main.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'apoio.dart';
@@ -57,14 +55,7 @@ void agir(List<Jogo> js, Random rnd) {
 
 void main() {
   preparar();
-  // A fonte padrão dos testes é larga demais e acusaria textos que cabem.
-  setUpAll(() async {
-    final fonte = FontLoader('Condensada');
-    for (final peso in ['Regular', 'Bold']) {
-      fonte.addFont(File('assets/fonts/RobotoCondensed-$peso.ttf').readAsBytes().then((b) => ByteData.sublistView(b)));
-    }
-    await fonte.load();
-  });
+  fonteDeVerdade();
 
   testWidgets('depois de responder, ser pulado por um chute errado não derruba a tela', (t) async {
     final js = (await t.runAsync(() => mesaSimples(n: 3)))!;

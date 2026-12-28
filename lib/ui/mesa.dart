@@ -774,7 +774,7 @@ class TelaFim extends StatelessWidget {
 
     final String motivo;
     if (jogo.duelo) {
-      final certo = e.lances.last.acertou ?? false;
+      final certo = e.lances.lastOrNull?.acertou ?? false;
       final outro = jogo.outros.first.nome;
       motivo = jogo.venci
           ? (certo ? 'Seu chute foi certeiro.' : '$outro errou o chute.')

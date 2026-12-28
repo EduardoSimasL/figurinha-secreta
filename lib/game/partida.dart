@@ -8,11 +8,33 @@ enum Tipo { pergunta, chute, pulou, saiu }
 
 int? _personagemValido(int? id) => id == null ? null : RangeError.checkValidIndex(id, personagens);
 
-/// Corta sem partir um emoji ao meio, o que o Flutter não consegue desenhar.
-String _cortar(String s, int n) {
-  if (s.length <= n) return s;
-  final partiria = (s.codeUnitAt(n - 1) & 0xFC00) == 0xD800;
-  return s.substring(0, partiria ? n - 1 : n);
+/// Quem souber o código da sala pode mandar qualquer coisa. Aqui embaixo tudo é
+/// conferido antes de entrar na partida: o que não fizer sentido é ignorado.
+void _exigir(bool certo) {
+  if (!certo) throw const FormatException();
+}
+
+int _numero(Object? n) {
+  _exigir(n is int && n >= 0 && n <= 1000000000);
+  return n! as int;
+}
+
+String _id(Object? s) {
+  _exigir(s is String && s.isNotEmpty && s.length <= 40);
+  return s! as String;
+}
+
+const _maxLances = 1000;
+
+/// Tira o que o Flutter não consegue desenhar e corta sem partir um emoji.
+String _limpar(String s, int n) {
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    if (r < 0x20 || r == 0x7F || (r >= 0xD800 && r <= 0xDFFF)) continue;
+    if (b.length + (r > 0xFFFF ? 2 : 1) > n) break;
+    b.writeCharCode(r);
+  }
+  return b.toString();
 }
 
 /// Um acontecimento da rodada, já aceito por quem organiza a partida.
@@ -49,6 +71,15 @@ class Lance {
   /// se ele foi anulado.
   bool? get acertou => tipo == Tipo.chute ? respostas[alvos.first] : null;
 
+  bool _coerente(Set<int> tabuleiro) =>
+      alvos.toSet().length == alvos.length &&
+      respostas.keys.every(alvos.contains) &&
+      switch (tipo) {
+        Tipo.pergunta => alvos.isNotEmpty,
+        Tipo.chute => alvos.length == 1 && tabuleiro.contains(personagem),
+        Tipo.pulou || Tipo.saiu => alvos.isEmpty,
+      };
+
   Map<String, dynamic> toJson() => {
         't': tipo.name,
         'de': de,
@@ -64,7 +95,7 @@ class Lance {
         Tipo.values.byName(j['t'] as String),
         j['de'] as String,
         perguntaId: j['q'] as String?,
-        texto: j['x'] == null ? null : _cortar(j['x'] as String, Acao.maxTexto * 2),
+        texto: j['x'] == null ? null : _limpar(j['x'] as String, Acao.maxTexto * 2),
         alvos: [for (final a in j['a'] as List? ?? const []) a as String],
         respostas: Map<String, bool>.from(j['r'] as Map? ?? const {}),
         personagem: _personagemValido(j['p'] as int?),
@@ -89,8 +120,8 @@ class Jogador {
   Map<String, dynamic> toJson() => {'id': id, 'nome': nome, if (fora) 'fora': true, if (saiu) 'saiu': true};
 
   static Jogador fromJson(Map<String, dynamic> j) => Jogador(
-        j['id'] as String,
-        _cortar(j['nome'] as String, Ficha.maxNome * 2),
+        _id(j['id']),
+        _limpar(j['nome'] as String, Ficha.maxNome * 2),
         fora: j['fora'] == true,
         saiu: j['saiu'] == true,
       );
@@ -243,12 +274,12 @@ class Estado {
     try {
       final j = Map<String, dynamic>.from(bruto! as Map);
       final e = Estado(
-        sala: j['sala'] as String,
-        dono: j['dono'] as String,
-        epoca: j['ep'] as int,
-        seq: j['seq'] as int,
+        sala: _id(j['sala']),
+        dono: _id(j['dono']),
+        epoca: _numero(j['ep']),
+        seq: _numero(j['seq']),
         fase: Fase.values.byName(j['fase'] as String),
-        rodada: j['rod'] as int,
+        rodada: _numero(j['rod']),
         duelo: j['duelo'] as bool,
         jogadores: [for (final x in j['jog'] as List) Jogador.fromJson(Map<String, dynamic>.from(x as Map))],
         tabuleiro: [for (final i in j['tab'] as List) _personagemValido(i as int)!],
@@ -259,9 +290,9 @@ class Estado {
         prontos: _ids(j['ok']).toSet(),
         lances: [for (final x in j['lan'] as List) Lance.fromJson(Map<String, dynamic>.from(x as Map))],
         pendente: j['pen'] as int?,
-        comeca: j['com'] as int,
-        vez: j['vez'] as int,
-        turno: j['tur'] as int,
+        comeca: _numero(j['com']),
+        vez: _numero(j['vez']),
+        turno: _numero(j['tur']),
         castigo: _ids(j['cas']).toSet(),
         descobertos: _bonecos(j['des']),
         ordem: _ids(j['ord']),
@@ -269,15 +300,44 @@ class Estado {
         revelados: _bonecos(j['rev']),
         vencedor: j['ven'] as String?,
       );
-      final n = e.jogadores.length;
-      if (n > maxJogadores || (e.fase != Fase.sala && (e.vez >= n || e.tabuleiro.length != tamanhoTabuleiro))) {
-        return null;
-      }
-      if (e.pendente != null && e.pendente! >= e.lances.length) return null;
-      return e;
+      return e._coerente ? e : null;
     } catch (_) {
       return null;
     }
+  }
+
+  /// As partes combinam entre si: ninguém desconhecido, nada fora do tabuleiro.
+  bool get _coerente {
+    final ids = {for (final j in jogadores) j.id};
+    final n = jogadores.length;
+    if (ids.length != n || n > maxJogadores) return false;
+    if (fase == Fase.sala) return lances.isEmpty && pendente == null;
+
+    bool conhecidos(Iterable<String> quem) => ids.containsAll(quem);
+    final mesa = tabuleiro.toSet();
+    return n >= 2 &&
+        duelo == (n == 2) &&
+        vez < n &&
+        mesa.length == tamanhoTabuleiro &&
+        tabuleiro.length == tamanhoTabuleiro &&
+        (duelo || opcoes.length == n) &&
+        opcoes.values.every((o) => o.length == 3 && mesa.containsAll(o)) &&
+        pontos.length == n &&
+        pontos.values.every((p) => p >= 0 && p <= 99) &&
+        ordem.length <= n &&
+        [
+          [dono, if (vencedor != null) vencedor!],
+          opcoes.keys,
+          prontos,
+          castigo,
+          descobertos.keys,
+          ordem,
+          pontos.keys,
+          revelados.keys,
+        ].every(conhecidos) &&
+        lances.length <= _maxLances &&
+        lances.every((l) => conhecidos([l.de, ...l.alvos]) && l._coerente(mesa)) &&
+        (pendente == null || (fase == Fase.jogo && lances[pendente!].alvos.isNotEmpty));
   }
 }
 
@@ -303,14 +363,18 @@ class Acao {
         if (personagem != null) 'p': personagem,
       };
 
-  static Acao fromJson(Map<String, dynamic> j) => Acao(
-        j['n'] as int,
-        Tipo.values.byName(j['t'] as String),
-        perguntaId: j['q'] as String?,
-        texto: j['x'] == null ? null : _cortar(j['x'] as String, maxTexto * 2),
-        alvo: j['a'] as String?,
-        personagem: _personagemValido(j['p'] as int?),
-      );
+  static Acao fromJson(Map<String, dynamic> j) {
+    final a = Acao(
+      _numero(j['n']),
+      Tipo.values.byName(j['t'] as String),
+      perguntaId: j['q'] as String?,
+      texto: j['x'] == null ? null : _limpar(j['x'] as String, maxTexto * 2),
+      alvo: j['a'] as String?,
+      personagem: _personagemValido(j['p'] as int?),
+    );
+    _exigir(a.tipo != Tipo.chute || (a.alvo != null && a.personagem != null));
+    return a;
+  }
 }
 
 /// Os pedidos de um jogador. Cada celular só escreve a própria ficha e a
@@ -368,15 +432,15 @@ class Ficha {
     try {
       final j = Map<String, dynamic>.from(bruto! as Map);
       return Ficha(
-        id: j['id'] as String,
-        nome: _cortar(j['nome'] as String, maxNome * 2),
-        seq: j['seq'] as int,
-        rodada: j['rod'] as int,
+        id: _id(j['id']),
+        nome: _limpar(j['nome'] as String, maxNome * 2),
+        seq: _numero(j['seq']),
+        rodada: _numero(j['rod']),
         pronto: j['ok'] as bool,
         acao: j['acao'] == null ? null : Acao.fromJson(Map<String, dynamic>.from(j['acao'] as Map)),
         respostas: Map<String, bool>.from(j['resp'] as Map),
         revela: _personagemValido(j['rev'] as int?),
-        quer: j['quer'] as int,
+        quer: _numero(j['quer']),
         saiu: j['saiu'] as bool,
       );
     } catch (_) {

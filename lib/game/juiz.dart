@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'partida.dart';
+import 'perguntas.dart';
 import 'personagens.dart';
 
 /// Aplica as regras. Roda só no celular que organiza a partida: lê os pedidos
@@ -200,7 +201,8 @@ class Juiz {
     final pedido = e.jogador(acao.alvo ?? '');
     final vale = pedido != null && pedido.id != eu.id && e.escondido(pedido);
     final Lance lance;
-    if (acao.tipo == Tipo.pergunta && (acao.perguntaId != null || (acao.texto ?? '').isNotEmpty)) {
+    if (acao.tipo == Tipo.pergunta &&
+        (perguntaPorId.containsKey(acao.perguntaId) || (acao.texto ?? '').trim().isNotEmpty)) {
       final alvo = vale ? pedido : e.alvoDe(eu.id);
       if (alvo == null) return false;
       lance = Lance(Tipo.pergunta, eu.id, perguntaId: acao.perguntaId, texto: acao.texto, alvos: [alvo.id]);

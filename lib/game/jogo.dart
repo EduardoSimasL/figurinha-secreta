@@ -586,10 +586,12 @@ class Jogo extends ChangeNotifier {
       if (j['v'] != 2 || ficha == null || e == null || idade > const Duration(hours: 2).inMilliseconds) {
         return _apagarGuardado();
       }
+      final boneco = j['secreto'] as int?;
+      if (boneco != null) RangeError.checkValidIndex(boneco, personagens);
       codigo = j['codigo'] as String;
       eu = ficha;
       estado = e;
-      secreto = j['secreto'] as int?;
+      secreto = boneco;
       abaixadas = {
         for (final a in (j['abaixadas'] as Map).entries) a.key as String: {for (final i in a.value as List) i as int},
       };

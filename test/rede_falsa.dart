@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:figurinha_secreta/game/partida.dart';
 import 'package:figurinha_secreta/net/canal.dart';
 import 'package:flutter/foundation.dart';
 
@@ -10,6 +11,9 @@ class Rede {
 
   /// Tudo o que passou pela rede, para conferir se algum segredo vazou.
   final trafego = <Map<String, dynamic>>[];
+
+  /// Desligue para mandar mensagens adulteradas.
+  bool confere = true;
 
   Canal abrir(String sala) {
     final c = CanalFalso(this, sala);
@@ -36,6 +40,13 @@ class CanalFalso implements Canal {
     // Passa por JSON como na rede de verdade.
     final texto = jsonEncode(dados);
     rede.trafego.add(jsonDecode(texto) as Map<String, dynamic>);
+    // A conferência não pode recusar o que o próprio jogo manda.
+    if (rede.confere && dados['estado'] != null && Estado.tentar(jsonDecode(jsonEncode(dados['estado']))) == null) {
+      throw StateError('partida recusada: $texto');
+    }
+    if (rede.confere && Ficha.tentar((jsonDecode(texto) as Map)['ficha']) == null) {
+      throw StateError('ficha recusada: $texto');
+    }
     for (final o in [...rede.canais]) {
       if (o != this && o.sala == sala && o.ligado.value && !o._c.isClosed) {
         o._c.add(jsonDecode(texto) as Map<String, dynamic>);

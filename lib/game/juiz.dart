@@ -27,8 +27,9 @@ class Juiz {
   Object? _etapa;
   DateTime _desde = DateTime(0);
   late DateTime _agora;
+  Set<String> _sumidos = const {};
 
-  static Object etapa(Estado e) => (e.epoca, e.rodada, e.fase, e.turno, e.pendente);
+  static Object etapa(Estado e) => (e.epoca, e.rodada, e.fase, e.turno, e.pendente, e.parado);
 
   /// Dá tempo novo à etapa atual, por exemplo depois de o celular ficar parado.
   void zerarRelogio() => _etapa = null;
@@ -36,8 +37,18 @@ class Juiz {
   bool _estourou(Duration limite) => _agora.difference(_desde) > limite;
 
   /// Processa tudo o que estiver pronto. Devolve se algo mudou.
-  bool rodar(Estado e, Map<String, Ficha> fichas, {required Set<String> ausentes, required DateTime agora}) {
+  ///
+  /// Os [ausentes] perdem a vez, mas podem voltar. Os [sumidos] estão fora há
+  /// tanto tempo que a rodada pode acabar sem eles.
+  bool rodar(
+    Estado e,
+    Map<String, Ficha> fichas, {
+    required Set<String> ausentes,
+    required Set<String> sumidos,
+    required DateTime agora,
+  }) {
     _agora = agora;
+    _sumidos = sumidos;
     var mudou = false;
     var antes = jsonEncode(e.toJson());
     for (var i = 0; i < 30; i++) {
@@ -172,7 +183,7 @@ class Juiz {
       return;
     }
 
-    if (_acabou(e)) return;
+    if (_acabou(e) || e.parado) return;
     if (!e.duelo && !e.daVez.ativo) return _passar(e);
 
     final eu = e.daVez;
@@ -186,11 +197,17 @@ class Juiz {
 
   bool _aceitar(Estado e, Jogador eu, Acao acao) {
     // Quem está ausente também é perguntado: o celular dele responde ao voltar.
-    final outros = [for (final j in e.jogadores) if (j.id != eu.id && !j.saiu && !e.descobertos.containsKey(j.id)) j.id];
+    final outros = [
+      for (final j in e.jogadores)
+        if (j.id != eu.id && !j.saiu && !e.descobertos.containsKey(j.id)) j.id
+    ];
     final Lance lance;
     if (acao.tipo == Tipo.pergunta && (acao.perguntaId != null || (acao.texto ?? '').isNotEmpty)) {
       lance = Lance(Tipo.pergunta, eu.id, perguntaId: acao.perguntaId, texto: acao.texto, alvos: outros);
-    } else if (acao.tipo == Tipo.chute && outros.contains(acao.alvo) && (e.duelo || e.ativo(acao.alvo!)) && e.tabuleiro.contains(acao.personagem)) {
+    } else if (acao.tipo == Tipo.chute &&
+        outros.contains(acao.alvo) &&
+        (e.duelo || e.ativo(acao.alvo!)) &&
+        e.tabuleiro.contains(acao.personagem)) {
       lance = Lance(Tipo.chute, eu.id, alvos: [acao.alvo!], personagem: acao.personagem);
     } else {
       return false;
@@ -233,8 +250,10 @@ class Juiz {
 
   bool _acabou(Estado e) {
     if (e.duelo) return false;
-    final escondidos = e.jogadores.where(e.escondido).toList();
-    if (escondidos.length > 1 && e.jogadores.where((j) => j.ativo).length > 1) return false;
+    // Quem só saiu da tela por um instante ainda está no jogo.
+    final ficaram = e.jogadores.where((j) => !j.saiu && !_sumidos.contains(j.id)).toList();
+    final escondidos = ficaram.where((j) => !e.descobertos.containsKey(j.id)).toList();
+    if (escondidos.length > 1) return false;
     if (escondidos.length == 1) {
       final u = escondidos.single.id;
       e.pontos[u] = (e.pontos[u] ?? 0) + pontosUltimo;
@@ -246,13 +265,13 @@ class Juiz {
       return i >= 0 ? i : (j.fora ? 100 : 101);
     }
 
-    final ficaram = e.jogadores.where((j) => !j.saiu).toList()
+    final placar = e.jogadores.where((j) => !j.saiu).toList()
       ..sort((a, b) {
         final p = e.pontos[b.id]!.compareTo(e.pontos[a.id]!);
         return p != 0 ? p : resistencia(b).compareTo(resistencia(a));
       });
     e
-      ..vencedor = ficaram.firstOrNull?.id
+      ..vencedor = placar.firstOrNull?.id
       ..pendente = null
       ..fase = Fase.fim;
     return true;

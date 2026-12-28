@@ -36,13 +36,16 @@ List<InlineSpan> contarLance(Jogo jogo, Lance l) {
         TextSpan(text: '$quem chutou $nome para $de: '),
         TextSpan(
           text: switch (l.acertou) { true => 'acertou', false => 'errou', null => 'não valeu' },
-          style: TextStyle(fontWeight: FontWeight.w700, color: l.acertou == null ? tinta : (l.acertou! ? verde : vermelho)),
+          style: TextStyle(
+              fontWeight: FontWeight.w700, color: l.acertou == null ? tinta : (l.acertou! ? verde : vermelho)),
         ),
       ];
     case Tipo.pulou:
       return [TextSpan(text: l.castigo ? '$quem perdeu a vez pelo chute errado' : '$quem demorou e perdeu a vez')];
     case Tipo.saiu:
-      return [TextSpan(text: '$quem saiu${l.personagem == null ? '' : '. O boneco era ${personagens[l.personagem!].nome}'}')];
+      return [
+        TextSpan(text: '$quem saiu${l.personagem == null ? '' : '. O boneco era ${personagens[l.personagem!].nome}'}')
+      ];
   }
 }
 
@@ -89,7 +92,7 @@ class _TelaMesaState extends State<TelaMesa> {
     if (_vistos > lances.length) _vistos = 0;
     for (; _vistos < prontos; _vistos++) {
       final l = lances[_vistos];
-      if (l.tipo != Tipo.chute || l.acertou != true) continue;
+      if (l.acertou != true) continue;
       _festa = l;
       _fimDaFesta?.cancel();
       _fimDaFesta = Timer(jogo.tempoFesta, _fecharFesta);
@@ -138,7 +141,8 @@ class _TelaMesaState extends State<TelaMesa> {
       showDragHandle: true,
       builder: (context) => ConstrainedBox(
         // Deixa parte do tabuleiro à vista na hora de escolher a pergunta.
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6 + MediaQuery.viewInsetsOf(context).bottom),
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.6 + MediaQuery.viewInsetsOf(context).bottom),
         child: _FolhaPerguntas(jogo),
       ),
     );
@@ -164,6 +168,7 @@ class _TelaMesaState extends State<TelaMesa> {
 
   String get _titulo {
     if (!jogo.conectado) return 'Reconectando…';
+    if (jogo.estado!.parado) return 'Esperando voltarem…';
     if (jogo.duelo) {
       final o = jogo.outros.first;
       return jogo.presente(o.id) ? 'Contra ${o.nome}' : '${o.nome} saiu da tela. Esperando voltar…';
@@ -178,6 +183,7 @@ class _TelaMesaState extends State<TelaMesa> {
     final t = Theme.of(context).textTheme;
     final chutando = _chutando && jogo.possoJogar;
     final alvo = _adversario;
+    final podeChutar = chutando && (jogo.duelo || jogo.estado!.ativo(alvo.id));
     final baixas = jogo.abaixadasDe(alvo.id);
     final restam = jogo.restamDe(alvo.id);
     final segundos = jogo.segundos;
@@ -223,9 +229,10 @@ class _TelaMesaState extends State<TelaMesa> {
                         p: personagens[id],
                         numero: n,
                         abaixada: abaixada,
-                        destaque: chutando && !abaixada,
-                        dica: chutando ? 'Chutar' : (abaixada ? 'Levantar' : 'Abaixar'),
-                        aoTocar: () => chutando && !abaixada ? _chutar(alvo.id, id) : jogo.virarFigurinha(alvo.id, id),
+                        destaque: podeChutar && !abaixada,
+                        dica: podeChutar ? 'Chutar' : (abaixada ? 'Levantar' : 'Abaixar'),
+                        aoTocar: () =>
+                            podeChutar && !abaixada ? _chutar(alvo.id, id) : jogo.virarFigurinha(alvo.id, id),
                         aoSegurar: () => mostrarGrande(context, personagens[id]),
                       );
                     },
@@ -302,14 +309,21 @@ class _Abas extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                       child: Column(children: [
                         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Flexible(child: Text(j.nome, style: t.titleMedium?.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          Flexible(
+                              child: Text(j.nome,
+                                  style: t.titleMedium?.copyWith(fontSize: 16),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis)),
                           if (pontos > 0) ...[
                             const SizedBox(width: 3),
                             const Icon(Icons.star, size: 15, color: vermelho),
                             Text('$pontos', style: t.titleMedium?.copyWith(fontSize: 15)),
                           ],
                         ]),
-                        Text(situacao, style: t.bodyMedium?.copyWith(fontSize: 14, height: 1.15), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(situacao,
+                            style: t.bodyMedium?.copyWith(fontSize: 14, height: 1.15),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
                       ]),
                     ),
                   ),
@@ -333,7 +347,7 @@ class _Descoberto extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final boneco = jogo.estado!.descobertos[alvo.id];
-    final chute = jogo.estado!.lances.where((l) => l.tipo == Tipo.chute && l.acertou == true && l.alvos.first == alvo.id).firstOrNull;
+    final chute = jogo.estado!.lances.where((l) => l.acertou == true && l.alvos.first == alvo.id).firstOrNull;
     return Center(
       child: SingleChildScrollView(
         child: Column(children: [
@@ -378,7 +392,9 @@ class _Festa extends StatelessWidget {
           const SizedBox(height: 28),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Semantics(liveRegion: true, child: Text(titulo, style: t.displaySmall?.copyWith(fontSize: 38), textAlign: TextAlign.center)),
+            child: Semantics(
+                liveRegion: true,
+                child: Text(titulo, style: t.displaySmall?.copyWith(fontSize: 38), textAlign: TextAlign.center)),
           ),
           Expanded(child: Salto(personagens[lance.personagem!], key: ObjectKey(lance))),
           Padding(
@@ -435,13 +451,28 @@ class _Painel extends StatelessWidget {
               ? '${jogo.nomeDe(responder.de)} perguntou sobre o seu boneco'
               : '${jogo.nomeDe(responder.de)} perguntou para a mesa';
       botoes = [
-        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: verde), onPressed: () => aoResponder(true), child: const Text('Sim'))),
+        Expanded(
+            child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: verde),
+                onPressed: () => aoResponder(true),
+                child: const Text('Sim'))),
         const SizedBox(width: 8),
-        Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: vermelho), onPressed: () => aoResponder(false), child: const Text('Não'))),
+        Expanded(
+            child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: vermelho),
+                onPressed: () => aoResponder(false),
+                child: const Text('Não'))),
       ];
+    } else if (e.parado) {
+      titulo = 'Os outros saíram da tela';
+      detalhe = 'A partida continua quando alguém voltar para o jogo.';
     } else if (chutando) {
       titulo = e.escondido(alvo) || jogo.duelo ? 'Quem é o boneco de ${alvo.nome}?' : 'Escolha outra pessoa';
-      detalhe = jogo.duelo ? 'Toque na figurinha do seu chute.' : 'Toque na figurinha, ou troque de pessoa nas abas.';
+      detalhe = alvo.fora
+          ? '${alvo.nome} está fora da tela agora.'
+          : jogo.duelo
+              ? 'Toque na figurinha do seu chute.'
+              : 'Toque na figurinha, ou troque de pessoa nas abas.';
       botoes = [Expanded(child: OutlinedButton(onPressed: aoDesistir, child: const Text('Voltar')))];
     } else if (jogo.possoJogar) {
       titulo = 'Sua vez';
@@ -452,7 +483,10 @@ class _Painel extends StatelessWidget {
         Expanded(flex: 2, child: OutlinedButton(onPressed: aoChutar, child: const Text('Chutar'))),
       ];
     } else if (pendente != null) {
-      final faltam = [for (final a in pendente.alvos) if (!pendente.respostas.containsKey(a) && (jogo.duelo || e.ativo(a)) && a != jogo.eu!.id) jogo.nomeDe(a)];
+      final faltam = [
+        for (final a in pendente.alvos)
+          if (!pendente.respostas.containsKey(a) && (jogo.duelo || e.ativo(a)) && a != jogo.eu!.id) jogo.nomeDe(a)
+      ];
       titulo = pendente.tipo == Tipo.chute ? 'Conferindo o chute…' : textoDa(pendente);
       detalhe = pendente.tipo == Tipo.chute || faltam.isEmpty ? null : 'Esperando ${faltam.join(', ')} responder…';
     } else if (jogo.minhaVez) {
@@ -488,20 +522,27 @@ class _Painel extends StatelessWidget {
         Expanded(
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 112),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Semantics(liveRegion: true, child: Text(titulo, style: t.titleMedium, maxLines: 3, overflow: TextOverflow.ellipsis)),
-                if (detalhe != null)
-                  Semantics(
-                    liveRegion: corrigir,
-                    child: Text(
-                      detalhe,
-                      style: corrigir ? t.bodyMedium?.copyWith(color: vermelho, fontWeight: FontWeight.w700) : t.bodyMedium,
-                    ),
-                  ),
-              ]),
-              if (botoes.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: botoes)),
-            ]),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Semantics(
+                        liveRegion: true,
+                        child: Text(titulo, style: t.titleMedium, maxLines: 3, overflow: TextOverflow.ellipsis)),
+                    if (detalhe != null)
+                      Semantics(
+                        liveRegion: corrigir,
+                        child: Text(
+                          detalhe,
+                          style: corrigir
+                              ? t.bodyMedium?.copyWith(color: vermelho, fontWeight: FontWeight.w700)
+                              : t.bodyMedium,
+                        ),
+                      ),
+                  ]),
+                  if (botoes.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Row(children: botoes)),
+                ]),
           ),
         ),
       ]),
@@ -524,9 +565,10 @@ class _Ultimo extends StatelessWidget {
         if (n != e.pendente && (!jogo.duelo || l.de == jogo.eu!.id)) l,
     ].lastOrNull;
     if (lance == null) return const SizedBox();
-    final cor = lance.tipo != Tipo.chute || lance.acertou == null ? null : (lance.acertou! ? verde : vermelho);
-    final estilo = Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.2, color: cor == null ? tinta : Colors.white);
-    final meuErro = lance.de == jogo.eu!.id && lance.acertou == false && !jogo.duelo && lance.tipo == Tipo.chute;
+    final cor = lance.acertou == null ? null : (lance.acertou! ? verde : vermelho);
+    final estilo =
+        Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.2, color: cor == null ? tinta : Colors.white);
+    final meuErro = lance.de == jogo.eu!.id && lance.acertou == false && !jogo.duelo;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
       child: Material(
@@ -551,7 +593,10 @@ class _Ultimo extends StatelessWidget {
                     TextSpan(children: [
                       // Sobre fundo colorido, tudo em branco para dar leitura.
                       for (final t in contarLance(jogo, lance))
-                        if (cor == null) t else TextSpan(text: (t as TextSpan).text, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (cor == null)
+                          t
+                        else
+                          TextSpan(text: (t as TextSpan).text, style: const TextStyle(fontWeight: FontWeight.w700)),
                       if (meuErro) const TextSpan(text: '. Você perde a próxima vez.'),
                     ]),
                     style: estilo,
@@ -561,7 +606,8 @@ class _Ultimo extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Icon(Icons.history, size: 20, color: cor == null ? tinta : Colors.white, semanticLabel: 'Ver o que já aconteceu'),
+              Icon(Icons.history,
+                  size: 20, color: cor == null ? tinta : Colors.white, semanticLabel: 'Ver o que já aconteceu'),
             ]),
           ),
         ),
@@ -631,10 +677,16 @@ class _FolhaPerguntasState extends State<_FolhaPerguntas> {
     final t = Theme.of(context).textTheme;
     final jogo = widget.jogo;
     final sabidas = _sabidas;
-    final alvos = [for (final j in jogo.outros) if (jogo.duelo || jogo.estado!.escondido(j)) j.id];
+    final alvos = [
+      for (final j in jogo.outros)
+        if (jogo.duelo || jogo.estado!.escondido(j)) j.id
+    ];
     final naMesa = [for (final id in jogo.tabuleiro) personagens[id]];
     // Pergunta que vale para todos ou para ninguém não ajuda.
-    final uteis = [for (final q in perguntas) if (naMesa.any(q.teste) && !naMesa.every(q.teste)) q];
+    final uteis = [
+      for (final q in perguntas)
+        if (naMesa.any(q.teste) && !naMesa.every(q.teste)) q
+    ];
     final grupos = {for (final q in uteis) q.grupo};
 
     Widget botao(Pergunta q) {
@@ -679,7 +731,10 @@ class _FolhaPerguntasState extends State<_FolhaPerguntas> {
             const SizedBox(height: 16),
             Text(g, style: t.titleMedium),
             const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 8, children: [for (final q in uteis) if (q.grupo == g) botao(q)]),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final q in uteis)
+                if (q.grupo == g) botao(q)
+            ]),
           ],
         ]),
       ),
@@ -714,7 +769,8 @@ class TelaFim extends StatelessWidget {
 
     final String revanche;
     if (jogo.pediRevanche) {
-      revanche = jogo.duelo ? 'Esperando ${jogo.outros.first.nome}…' : 'Esperando os outros (${querem + 1} de ${ativos + 1})';
+      revanche =
+          jogo.duelo ? 'Esperando ${jogo.outros.first.nome}…' : 'Esperando os outros (${querem + 1} de ${ativos + 1})';
     } else {
       revanche = querem > 0 ? 'Aceitar revanche' : 'Jogar de novo';
     }
@@ -739,7 +795,8 @@ class TelaFim extends StatelessWidget {
             if (!jogo.duelo)
               _Placar(jogo)
             else if (jogo.bonecoDe(jogo.outros.first.id) case final o?)
-              Text('O boneco de ${jogo.outros.first.nome} era ${personagens[o].nome}.', style: t.bodyLarge, textAlign: TextAlign.center),
+              Text('O boneco de ${jogo.outros.first.nome} era ${personagens[o].nome}.',
+                  style: t.bodyLarge, textAlign: TextAlign.center),
             const SizedBox(height: 10),
             FilledButton(onPressed: jogo.pediRevanche ? null : jogo.pedirRevanche, child: Text(revanche)),
             const SizedBox(height: 4),
@@ -784,7 +841,8 @@ class _Placar extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(jogo.nomeDe(j.id), style: t.bodyMedium?.copyWith(height: 1.1), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(jogo.nomeDe(j.id),
+                  style: t.bodyMedium?.copyWith(height: 1.1), maxLines: 1, overflow: TextOverflow.ellipsis),
               Text(jogo.pontosDe(j.id) == 1 ? '1 ponto' : '${jogo.pontosDe(j.id)} pontos',
                   style: t.titleMedium?.copyWith(fontSize: 15), maxLines: 1),
             ]),

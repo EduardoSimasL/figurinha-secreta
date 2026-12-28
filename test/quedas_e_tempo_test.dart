@@ -117,4 +117,65 @@ void main() {
     await espera(200);
     expect(j.aviso, contains('Não achei a sala'));
   });
+
+  test('dois saem da tela por um instante: a rodada espera em vez de acabar', () async {
+    final js = await mesaSimples(n: 3);
+    final ana = js.first;
+    for (final c in rede.canais.skip(1)) {
+      c.ligado.value = false;
+    }
+    await espera(500);
+    expect(ana.estado!.fase, Fase.jogo, reason: 'ninguém foi embora de verdade');
+    expect(ana.estado!.parado, isTrue);
+    expect(ana.possoJogar, isFalse);
+    expect(ana.segundos, isNull);
+    for (final c in rede.canais.skip(1)) {
+      c.reconectar();
+    }
+    await espera(250);
+    expect(ana.estado!.parado, isFalse);
+    expect(js.where((j) => j.possoJogar), hasLength(1));
+    iguais(js);
+  });
+
+  test('quem some por muito tempo não prende a partida para sempre', () async {
+    final js = await mesaSimples(n: 3);
+    for (final c in rede.canais.skip(1)) {
+      c.ligado.value = false;
+    }
+    await espera(2200);
+    expect(js.first.estado!.fase, Fase.fim);
+    expect(js.first.venci, isTrue);
+  });
+
+  test('celular que congela não declara os outros ausentes ao acordar', () async {
+    final js = await mesaSimples(n: 4);
+    // Congela tudo por mais tempo que a tolerância de ausência.
+    final fim = DateTime.now().add(const Duration(milliseconds: 400));
+    while (DateTime.now().isBefore(fim)) {}
+    await espera();
+    for (final j in js) {
+      expect(j.estado!.fase, Fase.jogo);
+      expect(j.estado!.jogadores.where((x) => x.fora), isEmpty);
+    }
+    iguais(js);
+  });
+
+  test('chute em quem saiu da tela não trava a vez', () async {
+    final js = await mesaSimples(n: 4);
+    final a = daVez(js);
+    final alvo = dono(js, a.outros.first.id);
+    if (alvo.souDono) return; // Trocar de organizador já é testado à parte.
+    rede.canais[js.indexOf(alvo)].ligado.value = false;
+    await espera(500);
+    a.chutar(alvo.eu!.id, a.tabuleiro.first);
+    expect(a.possoJogar, isTrue, reason: 'ainda posso fazer outra coisa');
+  });
+
+  test('nome com emoji nunca é cortado ao meio', () {
+    for (var n = 0; n < 40; n++) {
+      final f = Ficha.tentar(Ficha(id: 'a', nome: 'a' * (n % 3) + '🌸' * n).toJson())!;
+      expect(f.nome.runes.every((r) => r < 0xD800 || r > 0xDFFF), isTrue);
+    }
+  });
 }

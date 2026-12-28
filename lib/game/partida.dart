@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'personagens.dart';
 
 const maxJogadores = 5;
@@ -10,7 +8,12 @@ enum Tipo { pergunta, chute, pulou, saiu }
 
 int? _personagemValido(int? id) => id == null ? null : RangeError.checkValidIndex(id, personagens);
 
-String _cortar(String s, int n) => s.substring(0, min(s.length, n));
+/// Corta sem partir um emoji ao meio, o que o Flutter não consegue desenhar.
+String _cortar(String s, int n) {
+  if (s.length <= n) return s;
+  final partiria = (s.codeUnitAt(n - 1) & 0xFC00) == 0xD800;
+  return s.substring(0, partiria ? n - 1 : n);
+}
 
 /// Um acontecimento da rodada, já aceito por quem organiza a partida.
 class Lance {
@@ -42,8 +45,9 @@ class Lance {
   /// Perdeu a vez por ter errado um chute, e não por tempo.
   final bool castigo;
 
-  /// null enquanto ninguém respondeu ao chute, ou se ele foi anulado.
-  bool? get acertou => respostas[alvos.first];
+  /// Só vale para chutes: null se não é chute, se ninguém respondeu ainda ou
+  /// se ele foi anulado.
+  bool? get acertou => tipo == Tipo.chute ? respostas[alvos.first] : null;
 
   Map<String, dynamic> toJson() => {
         't': tipo.name,
@@ -60,7 +64,7 @@ class Lance {
         Tipo.values.byName(j['t'] as String),
         j['de'] as String,
         perguntaId: j['q'] as String?,
-        texto: j['x'] == null ? null : _cortar(j['x'] as String, Acao.maxTexto),
+        texto: j['x'] == null ? null : _cortar(j['x'] as String, Acao.maxTexto * 2),
         alvos: [for (final a in j['a'] as List? ?? const []) a as String],
         respostas: Map<String, bool>.from(j['r'] as Map? ?? const {}),
         personagem: _personagemValido(j['p'] as int?),
@@ -86,7 +90,7 @@ class Jogador {
 
   static Jogador fromJson(Map<String, dynamic> j) => Jogador(
         j['id'] as String,
-        _cortar(j['nome'] as String, Ficha.maxNome),
+        _cortar(j['nome'] as String, Ficha.maxNome * 2),
         fora: j['fora'] == true,
         saiu: j['saiu'] == true,
       );
@@ -164,14 +168,18 @@ class Estado {
   Map<String, int> revelados;
   String? vencedor;
 
+  /// Só um está com o jogo aberto: a partida espera alguém voltar.
+  bool get parado => fase == Fase.jogo && !duelo && jogadores.where((j) => j.ativo).length < 2;
+
   Jogador? jogador(String id) => jogadores.where((j) => j.id == id).firstOrNull;
   bool ativo(String id) => jogador(id)?.ativo ?? false;
   Jogador get daVez => jogadores[vez];
   Lance? get lancePendente => pendente == null ? null : lances[pendente!];
+
   /// Tempo a mais logo depois de uma descoberta, enquanto o boneco pula na tela.
   Duration get respiro {
     final n = (pendente ?? lances.length) - 1;
-    final festa = n >= 0 && lances[n].tipo == Tipo.chute && lances[n].acertou == true;
+    final festa = n >= 0 && lances[n].acertou == true;
     return festa ? const Duration(seconds: 5) : Duration.zero;
   }
 
@@ -195,7 +203,9 @@ class Estado {
         'duelo': duelo,
         'jog': [for (final j in jogadores) j.toJson()],
         'tab': [...tabuleiro],
-        'op': {for (final o in opcoes.entries) o.key: [...o.value]},
+        'op': {
+          for (final o in opcoes.entries) o.key: [...o.value]
+        },
         'ok': [...prontos],
         'lan': [for (final l in lances) l.toJson()],
         'pen': pendente,
@@ -246,7 +256,9 @@ class Estado {
         vencedor: j['ven'] as String?,
       );
       final n = e.jogadores.length;
-      if (n > maxJogadores || (e.fase != Fase.sala && (e.vez >= n || e.tabuleiro.length != tamanhoTabuleiro))) return null;
+      if (n > maxJogadores || (e.fase != Fase.sala && (e.vez >= n || e.tabuleiro.length != tamanhoTabuleiro))) {
+        return null;
+      }
       if (e.pendente != null && e.pendente! >= e.lances.length) return null;
       return e;
     } catch (_) {
@@ -281,7 +293,7 @@ class Acao {
         j['n'] as int,
         Tipo.values.byName(j['t'] as String),
         perguntaId: j['q'] as String?,
-        texto: j['x'] == null ? null : _cortar(j['x'] as String, maxTexto),
+        texto: j['x'] == null ? null : _cortar(j['x'] as String, maxTexto * 2),
         alvo: j['a'] as String?,
         personagem: _personagemValido(j['p'] as int?),
       );
@@ -322,6 +334,7 @@ class Ficha {
   int quer;
   bool saiu;
 
+  /// Em letras, como a pessoa conta. Um emoji ocupa mais, daí a folga ao cortar.
   static const maxNome = 14;
 
   Map<String, dynamic> toJson() => {
@@ -342,7 +355,7 @@ class Ficha {
       final j = Map<String, dynamic>.from(bruto! as Map);
       return Ficha(
         id: j['id'] as String,
-        nome: _cortar(j['nome'] as String, maxNome),
+        nome: _cortar(j['nome'] as String, maxNome * 2),
         seq: j['seq'] as int,
         rodada: j['rod'] as int,
         pronto: j['ok'] as bool,

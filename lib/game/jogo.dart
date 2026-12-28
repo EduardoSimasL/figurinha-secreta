@@ -129,7 +129,7 @@ class Jogo extends ChangeNotifier {
   /// Segundos até o app decidir sozinho; null quando não há limite.
   int? get segundos {
     final e = estado;
-    if (e == null || e.duelo) return null;
+    if (e == null || e.duelo || e.parado) return null;
     final Duration limite;
     if (tela == Tela.escolha) {
       if (eu!.pronto) return null;
@@ -154,7 +154,14 @@ class Jogo extends ChangeNotifier {
   bool? _certa(Lance? l) => secreto == null ? null : perguntaPorId[l?.perguntaId]?.teste(personagens[secreto!]);
   bool? get respostaCerta => _certa(paraResponder);
 
-  bool get possoJogar => minhaVez && estado!.pendente == null && eu!.acao?.turno != estado!.turno;
+  bool get possoJogar => minhaVez && estado!.pendente == null && !estado!.parado && !_jaJoguei;
+
+  /// Um chute em quem acabou de sair da tela não vale, e posso jogar de novo.
+  bool get _jaJoguei {
+    final a = eu!.acao;
+    if (a == null || a.turno != estado!.turno) return false;
+    return a.tipo != Tipo.chute || duelo || estado!.ativo(a.alvo!);
+  }
 
   bool get pediRevanche => eu != null && estado != null && eu!.quer > estado!.rodada;
 
@@ -224,11 +231,18 @@ class Jogo extends ChangeNotifier {
     _juiz.zerarRelogio();
   }
 
-  void _bater() {
+  /// Se este celular ficou parado, os sinais antigos dos outros não valem. Vale
+  /// conferir também ao receber mensagens: na volta, elas chegam antes do tique.
+  void _notarPausa() {
     final agora = DateTime.now();
-    // O celular ficou parado ou sem rede: os sinais antigos não valem.
-    if (!conectado || agora.difference(_ultimoTique) > batida * 1.5) _darPrazo();
+    if (agora.difference(_ultimoTique) > batida * 1.5) _darPrazo();
     _ultimoTique = agora;
+  }
+
+  void _bater() {
+    if (!conectado) _darPrazo();
+    _notarPausa();
+    final agora = DateTime.now();
     _assumirSePreciso(agora);
     _mudou(publicar: agora.difference(_ultimoEnvio) >= batida, tique: true);
   }
@@ -315,6 +329,7 @@ class Jogo extends ChangeNotifier {
     if (eu == null || m['v'] != 2) return;
     final f = Ficha.tentar(m['ficha']);
     if (f == null || f.id == eu!.id) return;
+    _notarPausa();
 
     final novo = m['estado'] == null ? null : Estado.tentar(m['estado']);
     if (novo != null) {
@@ -356,18 +371,25 @@ class Jogo extends ChangeNotifier {
     _sinais[f.id] = DateTime.now();
     // Mensagem atrasada não pode apagar um pedido mais novo.
     if (f.seq >= (_fichas[f.id]?.seq ?? -1)) _fichas[f.id] = f;
-    _mudou();
+    // Numa aba escondida o navegador atrasa os tiques, mas não as mensagens.
+    _mudou(publicar: DateTime.now().difference(_ultimoEnvio) >= batida);
   }
 
   bool _julgar() {
     final agora = DateTime.now();
     // Na sala a vaga abre logo; no meio da partida há mais tolerância.
     final limite = batida * (estado!.fase == Fase.sala ? 3 : 7);
-    final ausentes = {
-      for (final f in _fichas.keys.followedBy(estado!.jogadores.map((j) => j.id)))
-        if (f != eu!.id && (_sinais[f] == null || agora.difference(_sinais[f]!) > limite)) f,
-    };
-    final mudou = _juiz.rodar(estado!, {eu!.id: eu!, ..._fichas}, ausentes: ausentes, agora: agora);
+    Set<String> semSinalHa(Duration d) => {
+          for (final f in _fichas.keys.followedBy(estado!.jogadores.map((j) => j.id)))
+            if (f != eu!.id && (_sinais[f] == null || agora.difference(_sinais[f]!) > d)) f,
+        };
+    final mudou = _juiz.rodar(
+      estado!,
+      {eu!.id: eu!, ..._fichas},
+      ausentes: semSinalHa(limite),
+      sumidos: semSinalHa(batida * 45),
+      agora: agora,
+    );
     if (mudou) estado!.seq++;
     return mudou;
   }
@@ -449,7 +471,11 @@ class Jogo extends ChangeNotifier {
     if (e.duelo) return;
     void abaixa(String chave, String alvo, bool Function(int) descarta) {
       if (alvo == eu!.id || !_aplicadas.add(chave)) return;
-      abaixadas[alvo] = {...abaixadasDe(alvo), for (final id in e.tabuleiro) if (descarta(id)) id};
+      abaixadas[alvo] = {
+        ...abaixadasDe(alvo),
+        for (final id in e.tabuleiro)
+          if (descarta(id)) id
+      };
     }
 
     for (final j in outros) {
@@ -495,7 +521,7 @@ class Jogo extends ChangeNotifier {
   }
 
   void chutar(String alvo, int id) {
-    if (!possoJogar) return;
+    if (!possoJogar || !(duelo || estado!.ativo(alvo))) return;
     eu!.acao = Acao(estado!.turno, Tipo.chute, alvo: alvo, personagem: id);
     _mudou(meu: true);
   }
@@ -530,7 +556,9 @@ class Jogo extends ChangeNotifier {
       'eu': eu!.toJson(),
       'estado': estado!.toJson(),
       'secreto': secreto,
-      'abaixadas': {for (final a in abaixadas.entries) a.key: [...a.value]},
+      'abaixadas': {
+        for (final a in abaixadas.entries) a.key: [...a.value]
+      },
       'aplicadas': [..._aplicadas],
       'quando': DateTime.now().millisecondsSinceEpoch,
     });
@@ -552,7 +580,9 @@ class Jogo extends ChangeNotifier {
       final idade = DateTime.now().millisecondsSinceEpoch - (j['quando'] as int);
       final ficha = Ficha.tentar(j['eu']);
       final e = Estado.tentar(j['estado']);
-      if (j['v'] != 2 || ficha == null || e == null || idade > const Duration(hours: 2).inMilliseconds) return _apagarGuardado();
+      if (j['v'] != 2 || ficha == null || e == null || idade > const Duration(hours: 2).inMilliseconds) {
+        return _apagarGuardado();
+      }
       codigo = j['codigo'] as String;
       eu = ficha;
       estado = e;

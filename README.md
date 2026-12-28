@@ -14,6 +14,7 @@ Jogo de adivinhar o boneco dos outros, de 2 a 5 celulares. Roda no navegador e t
 - Quem foi descoberto continua jogando. O último boneco escondido ganha 2 pontos.
 - Vence quem tiver mais pontos; no empate, quem ficou escondido por mais tempo.
 - Tempo: 45 s para escolher o boneco, 60 s por vez e 15 s para responder. Quando acaba, o app decide ou passa a vez.
+- Quem sai da tela por uns 30 s só perde a vez e pode voltar. Depois de 3 minutos fora, a rodada pode acabar sem a pessoa.
 
 ## Testar neste computador
 
